@@ -11,6 +11,7 @@ import DeudasPanel from './panels/DeudasPanel'
 import GastosPanel from './panels/GastosPanel'
 import ResumenPanel from './panels/ResumenPanel'
 import TurnosPanel from './panels/TurnosPanel'
+import RuletaPanel from './panels/RuletaPanel'
 import DatosPanel from './panels/DatosPanel'
 
 const TABS = [
@@ -20,6 +21,7 @@ const TABS = [
   { id: 'gastos',      label: '🧾 Gastos'       },
   { id: 'resumen',     label: '🏆 Resumen'      },
   { id: 'turnos',      label: '📋 Turnos'       },
+  { id: 'ruleta',      label: '🎯 Ruleta'       },
   { id: 'datos',       label: '💾 Datos'        },
 ]
 
@@ -44,6 +46,7 @@ function AppContent() {
             {activeTab === 'gastos'      && <GastosPanel />}
             {activeTab === 'resumen'     && <ResumenPanel />}
             {activeTab === 'turnos'      && <TurnosPanel />}
+            {activeTab === 'ruleta'      && <RuletaPanel />}
             {activeTab === 'datos'       && <DatosPanel />}
           </>
         )}

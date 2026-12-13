@@ -65,6 +65,18 @@ DROP POLICY IF EXISTS "public_all" ON gastos;
 DROP POLICY IF EXISTS "public_all" ON turnos;
 DROP POLICY IF EXISTS "public_all" ON configuracion;
 
+-- Hace el script repetible: borra las políticas nuevas si ya existen
+DROP POLICY IF EXISTS "public_read" ON integrantes;
+DROP POLICY IF EXISTS "auth_write"  ON integrantes;
+DROP POLICY IF EXISTS "public_read" ON pagos;
+DROP POLICY IF EXISTS "auth_write"  ON pagos;
+DROP POLICY IF EXISTS "public_read" ON gastos;
+DROP POLICY IF EXISTS "auth_write"  ON gastos;
+DROP POLICY IF EXISTS "public_read" ON turnos;
+DROP POLICY IF EXISTS "auth_write"  ON turnos;
+DROP POLICY IF EXISTS "public_read" ON configuracion;
+DROP POLICY IF EXISTS "auth_write"  ON configuracion;
+
 -- integrantes
 CREATE POLICY "public_read"  ON integrantes FOR SELECT USING (true);
 CREATE POLICY "auth_write"   ON integrantes FOR ALL

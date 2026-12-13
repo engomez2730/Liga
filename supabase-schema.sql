@@ -89,3 +89,63 @@ CREATE POLICY "auth_write"   ON turnos FOR ALL
 CREATE POLICY "public_read"  ON configuracion FOR SELECT USING (true);
 CREATE POLICY "auth_write"   ON configuracion FOR ALL
   USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
+
+-- ============================================================
+--  Deudas (solo las que se registran manualmente)
+--  Ejecuta este bloque en el SQL Editor de Supabase
+-- ============================================================
+CREATE TABLE IF NOT EXISTS deudas (
+  id           UUID        DEFAULT gen_random_uuid() PRIMARY KEY,
+  jugador_id   UUID        REFERENCES integrantes(id) ON DELETE CASCADE,
+  fecha        DATE        NOT NULL,
+  monto        INTEGER     NOT NULL DEFAULT 25,
+  nota         TEXT        DEFAULT '',
+  created_at   TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE deudas ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "public_read" ON deudas;
+DROP POLICY IF EXISTS "auth_write"  ON deudas;
+CREATE POLICY "public_read"  ON deudas FOR SELECT USING (true);
+CREATE POLICY "auth_write"   ON deudas FOR ALL
+  USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
+
+-- ============================================================
+--  Jornadas y asistencias
+--  Ejecuta este bloque en el SQL Editor de Supabase
+-- ============================================================
+CREATE TABLE IF NOT EXISTS jornadas (
+  id           UUID        DEFAULT gen_random_uuid() PRIMARY KEY,
+  fecha        DATE        NOT NULL UNIQUE,   -- una jornada por fecha
+  nota         TEXT        DEFAULT '',
+  created_at   TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS asistencias (
+  id           UUID        DEFAULT gen_random_uuid() PRIMARY KEY,
+  jornada_id   UUID        NOT NULL REFERENCES jornadas(id)    ON DELETE CASCADE,
+  jugador_id   UUID        NOT NULL REFERENCES integrantes(id) ON DELETE CASCADE,
+  created_at   TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE(jornada_id, jugador_id)              -- una asistencia por jugador por jornada
+);
+
+ALTER TABLE jornadas    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE asistencias ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "public_read" ON jornadas;
+DROP POLICY IF EXISTS "auth_write"  ON jornadas;
+DROP POLICY IF EXISTS "public_read" ON asistencias;
+DROP POLICY IF EXISTS "auth_write"  ON asistencias;
+CREATE POLICY "public_read"  ON jornadas    FOR SELECT USING (true);
+CREATE POLICY "auth_write"   ON jornadas    FOR ALL
+  USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
+CREATE POLICY "public_read"  ON asistencias FOR SELECT USING (true);
+CREATE POLICY "auth_write"   ON asistencias FOR ALL
+  USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
+
+-- Opcional: crear jornadas y asistencias a partir de los pagos ya existentes
+-- (cada pago = jugador que participó ese día)
+INSERT INTO jornadas (fecha)
+  SELECT DISTINCT fecha FROM pagos ON CONFLICT (fecha) DO NOTHING;
+INSERT INTO asistencias (jornada_id, jugador_id)
+  SELECT j.id, p.jugador_id FROM pagos p JOIN jornadas j ON j.fecha = p.fecha
+  WHERE p.jugador_id IS NOT NULL ON CONFLICT DO NOTHING;

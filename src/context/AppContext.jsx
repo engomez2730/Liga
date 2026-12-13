@@ -9,6 +9,9 @@ export function AppProvider({ children }) {
   const [pagos,       setPagos]       = useState([])
   const [gastos,      setGastos]      = useState([])
   const [turnos,      setTurnos]      = useState([]) // [{ id, jugador_id, posicion }]
+  const [deudas,      setDeudas]      = useState([]) // [{ id, jugador_id, fecha, monto, nota }]
+  const [jornadas,    setJornadas]    = useState([]) // [{ id, fecha, nota }]
+  const [asistencias, setAsistencias] = useState([]) // [{ id, jornada_id, jugador_id }]
   const [fechaBase,   setFechaBase]   = useState('')
   const [fechaEvento, setFechaEvento] = useState('')
   const [loading,     setLoading]     = useState(true)
@@ -34,15 +37,21 @@ export function AppProvider({ children }) {
       { data: gasData,  error: e3 },
       { data: turData,  error: e4 },
       { data: cfgData,  error: e5 },
+      { data: deuData,  error: e6 },
+      { data: jorData,  error: e7 },
+      { data: asiData,  error: e8 },
     ] = await Promise.all([
       supabase.from('integrantes').select('*').order('created_at'),
       supabase.from('pagos').select('*').order('fecha', { ascending: false }),
       supabase.from('gastos').select('*').order('fecha', { ascending: false }),
       supabase.from('turnos').select('*').order('posicion'),
       supabase.from('configuracion').select('*'),
+      supabase.from('deudas').select('*').order('fecha', { ascending: false }),
+      supabase.from('jornadas').select('*').order('fecha', { ascending: false }),
+      supabase.from('asistencias').select('*'),
     ])
 
-    if (e1 || e2 || e3 || e4 || e5) {
+    if (e1 || e2 || e3 || e4 || e5 || e6 || e7 || e8) {
       showToast('Error cargando datos. Verifica tu conexión y las variables de entorno.', 'err')
     }
 
@@ -50,6 +59,9 @@ export function AppProvider({ children }) {
     setPagos(pagData        || [])
     setGastos(gasData       || [])
     setTurnos(turData       || [])
+    setDeudas(deuData       || [])
+    setJornadas(jorData     || [])
+    setAsistencias(asiData  || [])
 
     const fb = (cfgData || []).find((c) => c.key === 'fecha_base')
     if (fb) setFechaBase(fb.value)
@@ -70,6 +82,11 @@ export function AppProvider({ children }) {
   const totalPagado = useCallback(
     (id) => pagos.filter((p) => p.jugador_id === id).reduce((s, p) => s + p.monto, 0),
     [pagos]
+  )
+
+  const totalDeuda = useCallback(
+    (id) => deudas.filter((d) => d.jugador_id === id).reduce((s, d) => s + d.monto, 0),
+    [deudas]
   )
 
   /* ── INTEGRANTES ────────────────────────────────────────── */
@@ -96,6 +113,8 @@ export function AppProvider({ children }) {
     setIntegrantes((prev) => prev.filter((i) => i.id !== id))
     setPagos((prev)       => prev.filter((p) => p.jugador_id !== id))
     setTurnos((prev)      => prev.filter((t) => t.jugador_id !== id))
+    setDeudas((prev)      => prev.filter((d) => d.jugador_id !== id))
+    setAsistencias((prev) => prev.filter((a) => a.jugador_id !== id))
     showToast(`🗑️ ${nombre} eliminado.`, 'warn')
     return true
   }
@@ -120,6 +139,123 @@ export function AppProvider({ children }) {
     if (error) { showToast('Error al eliminar pago.', 'err'); return false }
     setPagos((prev) => prev.filter((p) => p.id !== id))
     showToast('🗑️ Pago eliminado.', 'warn')
+    return true
+  }
+
+  /* ── JORNADAS Y ASISTENCIAS ─────────────────────────────── */
+  // Devuelve la jornada de esa fecha; la crea si no existe.
+  const asegurarJornada = async (fecha) => {
+    const existente = jornadas.find((j) => j.fecha === fecha)
+    if (existente) return existente
+    const { data, error } = await supabase
+      .from('jornadas').insert({ fecha }).select().single()
+    if (!error) {
+      setJornadas((prev) => [data, ...prev].sort((a, b) => b.fecha.localeCompare(a.fecha)))
+      return data
+    }
+    if (error.code === '23505') { // ya existía en la base (estado local desfasado)
+      const { data: ya } = await supabase.from('jornadas').select('*').eq('fecha', fecha).single()
+      if (ya) {
+        setJornadas((prev) => prev.some((j) => j.id === ya.id) ? prev : [ya, ...prev])
+        return ya
+      }
+    }
+    return null
+  }
+
+  const registrarAsistencia = async (jugadorId, fecha = hoy(), { silencioso = false } = {}) => {
+    if (!jugadorId) { if (!silencioso) showToast('Selecciona un jugador.', 'warn'); return false }
+    if (!fecha)     { if (!silencioso) showToast('Selecciona una fecha.', 'warn');  return false }
+    const jornada = await asegurarJornada(fecha)
+    if (!jornada) { if (!silencioso) showToast('Error al crear la jornada.', 'err'); return false }
+    const { data, error } = await supabase
+      .from('asistencias')
+      .insert({ jornada_id: jornada.id, jugador_id: jugadorId })
+      .select().single()
+    if (error) {
+      if (!silencioso) {
+        if (error.code === '23505') showToast('⚠️ Ya tiene asistencia en esa jornada.', 'warn')
+        else showToast('Error al registrar asistencia.', 'err')
+      }
+      return false
+    }
+    setAsistencias((prev) => [...prev, data])
+    if (!silencioso) showToast(`✅ Asistencia de ${nombreJugador(jugadorId)} registrada.`)
+    return true
+  }
+
+  const eliminarAsistencia = async (id) => {
+    const { error } = await supabase.from('asistencias').delete().eq('id', id)
+    if (error) { showToast('Error al eliminar asistencia.', 'err'); return false }
+    setAsistencias((prev) => prev.filter((a) => a.id !== id))
+    showToast('🗑️ Asistencia eliminada.', 'warn')
+    return true
+  }
+
+  const crearJornada = async (fecha) => {
+    if (!fecha) { showToast('Selecciona una fecha.', 'warn'); return false }
+    if (jornadas.some((j) => j.fecha === fecha)) { showToast('⚠️ Ya existe esa jornada.', 'warn'); return false }
+    const j = await asegurarJornada(fecha)
+    if (!j) { showToast('Error al crear la jornada.', 'err'); return false }
+    showToast('📆 Jornada creada.')
+    return true
+  }
+
+  const guardarNotaJornada = async (id, nota) => {
+    const { error } = await supabase.from('jornadas').update({ nota }).eq('id', id)
+    if (error) { showToast('Error al guardar la nota.', 'err'); return false }
+    setJornadas((prev) => prev.map((j) => (j.id === id ? { ...j, nota } : j)))
+    return true
+  }
+
+  const eliminarJornada = async (id) => {
+    const j = jornadas.find((x) => x.id === id)
+    if (!confirm(`¿Eliminar la jornada del ${j?.fecha}?\nSe borran sus asistencias (los pagos, gastos y deudas no se tocan).`)) return false
+    const { error } = await supabase.from('jornadas').delete().eq('id', id)
+    if (error) { showToast('Error al eliminar la jornada.', 'err'); return false }
+    setJornadas((prev)    => prev.filter((x) => x.id !== id))
+    setAsistencias((prev) => prev.filter((a) => a.jornada_id !== id))
+    showToast('🗑️ Jornada eliminada.', 'warn')
+    return true
+  }
+
+  /* ── DEUDAS (solo las registradas manualmente) ──────────── */
+  const registrarDeuda = async (jugadorId, monto = PAGO_MONTO, nota = '', fecha = hoy()) => {
+    if (!jugadorId) { showToast('Selecciona un jugador.', 'warn'); return false }
+    const m = Number(monto)
+    if (!m || m <= 0) { showToast('Monto inválido.', 'warn'); return false }
+    const { data, error } = await supabase
+      .from('deudas')
+      .insert({ jugador_id: jugadorId, fecha, monto: m, nota: nota.trim() })
+      .select().single()
+    if (error) { showToast('Error al registrar deuda.', 'err'); return false }
+    setDeudas((prev) => [data, ...prev])
+    showToast(`💸 Deuda de $${m} registrada a ${nombreJugador(jugadorId)}.`, 'warn')
+    return true
+  }
+
+  const eliminarDeuda = async (id, silencioso = false) => {
+    const { error } = await supabase.from('deudas').delete().eq('id', id)
+    if (error) { showToast('Error al eliminar deuda.', 'err'); return false }
+    setDeudas((prev) => prev.filter((d) => d.id !== id))
+    if (!silencioso) showToast('🗑️ Deuda eliminada.', 'warn')
+    return true
+  }
+
+  // Cobrar: registra el pago y elimina la deuda
+  const cobrarDeuda = async (deuda) => {
+    const { data, error } = await supabase
+      .from('pagos')
+      .insert({ jugador_id: deuda.jugador_id, fecha: hoy(), monto: deuda.monto })
+      .select().single()
+    if (error) {
+      if (error.code === '23505') showToast('⚠️ Ya hay un pago registrado hoy para ese jugador.', 'warn')
+      else showToast('Error al registrar el pago.', 'err')
+      return false
+    }
+    setPagos((prev) => [data, ...prev])
+    await eliminarDeuda(deuda.id, true)
+    showToast(`✅ Deuda de ${nombreJugador(deuda.jugador_id)} cobrada.`)
     return true
   }
 
@@ -153,9 +289,21 @@ export function AppProvider({ children }) {
     if (error) { showToast('Error al anotar llegada.', 'err'); return false }
     setTurnos((prev) => [...prev, data])
 
-    // Con deuda: no se registra el pago, la deuda se calcula en el panel Deudas
+    // Cada llegada cuenta como asistencia en la jornada de hoy
+    await registrarAsistencia(jugadorId, hoy(), { silencioso: true })
+
+    // Con deuda: no se registra el pago, se registra una deuda explícita
     if (conDeuda) {
-      showToast(`✅ ${nombreJugador(jugadorId)} → posición #${posicion} · queda con deuda`, 'warn')
+      const { data: deudaData, error: deudaError } = await supabase
+        .from('deudas')
+        .insert({ jugador_id: jugadorId, fecha: hoy(), monto: PAGO_MONTO, nota: 'Turno sin pago' })
+        .select().single()
+      if (deudaError) {
+        showToast(`✅ ${nombreJugador(jugadorId)} → posición #${posicion} (deuda NO registrada)`, 'err')
+      } else {
+        setDeudas((prev) => [deudaData, ...prev])
+        showToast(`✅ ${nombreJugador(jugadorId)} → posición #${posicion} · deuda de $${PAGO_MONTO} registrada`, 'warn')
+      }
       return true
     }
 
@@ -293,11 +441,16 @@ export function AppProvider({ children }) {
     if (!confirm('Última confirmación: ¿estás seguro?')) return false
 
     await supabase.from('turnos').delete().gt('posicion', 0)
+    await supabase.from('deudas').delete().not('id', 'is', null)
+    await supabase.from('jornadas').delete().not('id', 'is', null)
     await supabase.from('pagos').delete().not('id', 'is', null)
     await supabase.from('gastos').delete().not('id', 'is', null)
     await supabase.from('integrantes').delete().not('id', 'is', null)
     await supabase.from('configuracion').delete().not('key', 'is', null)
 
+    setJornadas([])
+    setAsistencias([])
+    setDeudas([])
     setIntegrantes([])
     setPagos([])
     setGastos([])
@@ -315,6 +468,10 @@ export function AppProvider({ children }) {
         loading, toast, showToast,
         agregarIntegrante, eliminarIntegrante,
         registrarPago, eliminarPago,
+        deudas, totalDeuda, registrarDeuda, eliminarDeuda, cobrarDeuda,
+        jornadas, asistencias,
+        registrarAsistencia, eliminarAsistencia,
+        crearJornada, guardarNotaJornada, eliminarJornada,
         registrarGasto, eliminarGasto,
         anotarLlegada, eliminarTurno, resetTurnos,
         guardarFechaBase, guardarFechaEvento,

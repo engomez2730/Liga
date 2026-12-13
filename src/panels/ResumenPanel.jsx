@@ -1,26 +1,20 @@
 import { useApp } from '../context/AppContext'
-import { hoy, contarSesiones, PAGO_MONTO } from '../utils/helpers'
 
 export default function ResumenPanel() {
-  const { integrantes, pagos, gastos, fechaBase, totalPagado } = useApp()
+  const { integrantes, pagos, gastos, deudas, totalPagado, totalDeuda } = useApp()
 
   const totalRec     = pagos.reduce((s, p) => s + p.monto, 0)
   const totalGastado = gastos.reduce((s, g) => s + g.monto, 0)
   const balance      = totalRec - totalGastado
+  const totalPend    = deudas.reduce((s, d) => s + d.monto, 0)
 
-  const sesiones = contarSesiones(fechaBase, hoy())
-  const epj      = sesiones * PAGO_MONTO
-  const hasData  = integrantes.length > 0 && !!fechaBase
-  const totalEsp = hasData ? epj * integrantes.length : 0
-  const totalPend = hasData ? Math.max(0, totalEsp - totalRec) : 0
+  const ordenados = [...integrantes].sort((a, b) =>
+    a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' })
+  )
 
   return (
     <>
       <div className="stats-grid">
-        <div className="stat-card yellow-stat">
-          <div className="label">💵 Total Esperado</div>
-          <div className="value">${totalEsp}</div>
-        </div>
         <div className="stat-card green-stat">
           <div className="label">✅ Total Recaudado</div>
           <div className="value">${totalRec}</div>
@@ -41,27 +35,24 @@ export default function ResumenPanel() {
 
       <div className="card">
         <div className="card-title">Desglose por Jugador</div>
-        {!hasData ? (
+        {!integrantes.length ? (
           <div className="empty">Sin datos suficientes aún.</div>
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Jugador</th><th>Sesiones</th>
-                  <th>Esperado</th><th>Pagado</th><th>Pendiente</th>
+                  <th>Jugador</th><th>Pagado</th><th>Deuda</th>
                 </tr>
               </thead>
               <tbody>
-                {integrantes.map((j) => {
+                {ordenados.map((j) => {
                   const pagado    = totalPagado(j.id)
-                  const pendiente = Math.max(0, epj - pagado)
+                  const pendiente = totalDeuda(j.id)
                   const deuda     = pendiente > 0
                   return (
                     <tr key={j.id} className={deuda ? 'in-debt' : ''}>
                       <td style={{ fontWeight: 500 }}>{j.nombre}</td>
-                      <td className="mono" style={{ color: 'var(--muted)' }}>{sesiones}</td>
-                      <td className="mono text-yellow">${epj}</td>
                       <td className="mono text-green">${pagado}</td>
                       <td
                         className={`mono ${deuda ? 'text-red' : 'text-green'}`}

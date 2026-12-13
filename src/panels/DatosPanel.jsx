@@ -5,7 +5,7 @@ import { hoy, nombreDia } from '../utils/helpers'
 
 export default function DatosPanel() {
   const {
-    integrantes, pagos, gastos, turnos, fechaBase,
+    integrantes, pagos, gastos, turnos, fechaBase, deudas, jornadas, asistencias,
     borrarTodo, importarDatos, showToast, nombreJugador,
   } = useApp()
   const { isAdmin } = useAuth()
@@ -30,6 +30,9 @@ export default function DatosPanel() {
       integrantes,
       pagos,
       gastos,
+      deudas,
+      jornadas,
+      asistencias,
       turnos:      sorted.map((t) => t.jugador_id),
       fechaBase,
     }

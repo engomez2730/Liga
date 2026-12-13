@@ -1,92 +1,115 @@
 import { useState } from 'react'
 import { useApp } from '../context/AppContext'
-import { hoy, formatFecha, contarSesiones, PAGO_MONTO } from '../utils/helpers'
+import { useAuth } from '../context/AuthContext'
+import { formatFecha, PAGO_MONTO } from '../utils/helpers'
 
 export default function DeudasPanel() {
-  const { integrantes, fechaBase, guardarFechaBase, totalPagado } = useApp()
-  const [fechaInput, setFechaInput] = useState(fechaBase)
+  const {
+    integrantes, deudas, totalDeuda,
+    registrarDeuda, eliminarDeuda, cobrarDeuda, nombreJugador,
+  } = useApp()
+  const { isAdmin } = useAuth()
+  const [jugadorId, setJugadorId] = useState('')
+  const [monto,     setMonto]     = useState(PAGO_MONTO)
+  const [nota,      setNota]      = useState('')
 
-  const handleGuardar = () => {
-    if (!fechaInput) return
-    guardarFechaBase(fechaInput)
+  const handleAgregar = async () => {
+    const ok = await registrarDeuda(jugadorId, monto, nota)
+    if (ok) { setJugadorId(''); setMonto(PAGO_MONTO); setNota('') }
   }
 
-  const sesiones = contarSesiones(fechaBase, hoy())
-  const esperado = sesiones * PAGO_MONTO
+  const ordenados = [...integrantes].sort((a, b) =>
+    a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' })
+  )
+  const conDeuda   = ordenados.filter((j) => totalDeuda(j.id) > 0)
+  const totalGeneral = deudas.reduce((s, d) => s + d.monto, 0)
 
   return (
     <>
-      <div className="card">
-        <div className="card-title">Fecha Base</div>
-        <p className="section-desc">
-          Desde esta fecha se calculan los lunes y miércoles esperados.
-        </p>
-        <div className="form-row">
-          <input
-            type="date"
-            value={fechaInput}
-            onChange={(e) => setFechaInput(e.target.value)}
-          />
-          <button className="btn btn-green" onClick={handleGuardar}>
-            Guardar fecha base
-          </button>
+      {isAdmin && (
+        <div className="card">
+          <div className="card-title">Registrar Deuda</div>
+          <p className="section-desc">
+            Solo cuentan las deudas que registres aquí (o con "Anotar con deuda" en Turnos).
+          </p>
+          <div className="form-row">
+            <select value={jugadorId} onChange={(e) => setJugadorId(e.target.value)}>
+              <option value="">— Seleccionar jugador —</option>
+              {ordenados.map((j) => (
+                <option key={j.id} value={j.id}>{j.nombre}</option>
+              ))}
+            </select>
+            <input
+              type="number"
+              min="1"
+              value={monto}
+              onChange={(e) => setMonto(e.target.value)}
+              style={{ maxWidth: 100 }}
+            />
+            <input
+              type="text"
+              placeholder="Nota (opcional)"
+              value={nota}
+              onChange={(e) => setNota(e.target.value)}
+            />
+            <button className="btn btn-red" onClick={handleAgregar}>💸 Agregar deuda</button>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="card">
-        <div className="card-title">Estado de Deudas</div>
-
-        {fechaBase && (
-          <div className="section-desc" style={{ marginBottom: 14 }}>
-            Desde <strong>{formatFecha(fechaBase)}</strong> hasta hoy:{' '}
-            <span className="text-green">{sesiones} sesiones</span> ·{' '}
-            Esperado por jugador:{' '}
-            <span className="text-yellow">${esperado}</span>
-          </div>
-        )}
-
-        {!integrantes.length || !fechaBase ? (
-          <div className="empty">
-            {!fechaBase
-              ? 'Define una fecha base.'
-              : 'Agrega integrantes y define una fecha base.'}
-          </div>
+        <div className="card-title">Deudas Pendientes</div>
+        {deudas.length === 0 ? (
+          <div className="empty">No hay deudas registradas.</div>
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Jugador</th><th>Esperado</th>
-                  <th>Pagado</th><th>Pendiente</th><th>Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {integrantes.map((j) => {
-                  const pagado    = totalPagado(j.id)
-                  const pendiente = Math.max(0, esperado - pagado)
-                  const deuda     = pendiente > 0
-                  return (
-                    <tr key={j.id} className={deuda ? 'in-debt' : ''}>
-                      <td style={{ fontWeight: 500 }}>{j.nombre}</td>
-                      <td className="mono text-yellow">${esperado}</td>
-                      <td className="mono text-green">${pagado}</td>
-                      <td
-                        className={`mono ${deuda ? 'text-red' : 'text-green'}`}
-                        style={{ fontWeight: 600 }}
-                      >
-                        {deuda ? `$${pendiente}` : '—'}
-                      </td>
-                      <td>
-                        <span className={`badge ${deuda ? 'badge-red' : 'badge-green'}`}>
-                          {deuda ? 'Debe' : 'Al día'}
-                        </span>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="section-desc" style={{ marginBottom: 14 }}>
+              {conDeuda.length} jugador(es) con deuda · Total:{' '}
+              <span className="text-red">${totalGeneral}</span>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Jugador</th><th>Fecha</th><th>Monto</th><th>Nota</th>
+                    {isAdmin && <th></th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...deudas]
+                    .sort((a, b) =>
+                      nombreJugador(a.jugador_id).localeCompare(nombreJugador(b.jugador_id), 'es', { sensitivity: 'base' })
+                    )
+                    .map((d) => (
+                      <tr key={d.id} className="in-debt">
+                        <td style={{ fontWeight: 500 }}>{nombreJugador(d.jugador_id)}</td>
+                        <td className="mono">{formatFecha(d.fecha)}</td>
+                        <td className="mono text-red" style={{ fontWeight: 600 }}>${d.monto}</td>
+                        <td style={{ color: 'var(--muted)' }}>{d.nota || '—'}</td>
+                        {isAdmin && (
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <button
+                              className="btn btn-green"
+                              style={{ padding: '3px 10px', fontSize: 12 }}
+                              onClick={() => cobrarDeuda(d)}
+                            >
+                              ✓ Cobrar
+                            </button>{' '}
+                            <button
+                              className="btn btn-ghost"
+                              style={{ padding: '3px 8px', fontSize: 12 }}
+                              onClick={() => eliminarDeuda(d.id)}
+                            >
+                              ✕
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </>

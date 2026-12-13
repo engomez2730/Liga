@@ -5,7 +5,7 @@ import { hoy, formatFecha, nombreDia } from '../utils/helpers'
 
 function JornadaCard({ jornada }) {
   const {
-    integrantes, pagos, gastos, deudas, asistencias, nombreJugador,
+    integrantes, pagos, gastos, deudas, asistencias, nombreJugador, fechaEvento,
     registrarAsistencia, eliminarAsistencia, guardarNotaJornada, eliminarJornada,
   } = useApp()
   const { isAdmin } = useAuth()
@@ -32,7 +32,7 @@ function JornadaCard({ jornada }) {
   }
 
   return (
-    <details className="card" style={{ padding: 0 }}>
+    <details className="card" style={{ padding: 0 }} open={jornada.fecha === fechaEvento}>
       <summary style={{ cursor: 'pointer', padding: '14px 18px', display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
         <strong style={{ minWidth: 150 }}>{nombreDia(f)} {formatFecha(f)}</strong>
         <span>👥 {participantes.length}</span>
@@ -121,7 +121,7 @@ export default function JornadasPanel() {
         <div className="card">
           <div className="card-title">Nueva Jornada</div>
           <p className="section-desc">
-            Se crea sola al anotar la primera llegada del día en Turnos. Aquí puedes crear una de otra fecha.
+            Se crea sola al definir una fecha nueva en Turnos, y los jugadores que anotes ahí son sus participantes. Aquí puedes crear una a mano.
           </p>
           <div className="form-row">
             <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />

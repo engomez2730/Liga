@@ -290,13 +290,15 @@ export function AppProvider({ children }) {
     setTurnos((prev) => [...prev, data])
 
     // Cada llegada cuenta como asistencia en la jornada de hoy
-    await registrarAsistencia(jugadorId, hoy(), { silencioso: true })
+    // La jornada es la fecha del evento definida en Turnos (si no hay, hoy)
+    const fechaJornada = fechaEvento || hoy()
+    await registrarAsistencia(jugadorId, fechaJornada, { silencioso: true })
 
     // Con deuda: no se registra el pago, se registra una deuda explícita
     if (conDeuda) {
       const { data: deudaData, error: deudaError } = await supabase
         .from('deudas')
-        .insert({ jugador_id: jugadorId, fecha: hoy(), monto: PAGO_MONTO, nota: 'Turno sin pago' })
+        .insert({ jugador_id: jugadorId, fecha: fechaJornada, monto: PAGO_MONTO, nota: 'Turno sin pago' })
         .select().single()
       if (deudaError) {
         showToast(`✅ ${nombreJugador(jugadorId)} → posición #${posicion} (deuda NO registrada)`, 'err')
@@ -308,7 +310,7 @@ export function AppProvider({ children }) {
     }
 
     // Registrar pago automático del día
-    const fechaHoy = hoy()
+    const fechaHoy = fechaJornada
     const { data: pagoData, error: pagoError } = await supabase
       .from('pagos')
       .insert({ jugador_id: jugadorId, fecha: fechaHoy, monto: PAGO_MONTO })
@@ -363,7 +365,14 @@ export function AppProvider({ children }) {
       .upsert({ key: 'fecha_evento', value: fecha }, { onConflict: 'key' })
     if (error) { showToast('Error al guardar fecha del evento.', 'err'); return false }
     setFechaEvento(fecha)
-    showToast('📅 Fecha del evento guardada.')
+    // Nueva fecha → se crea su jornada automáticamente
+    const existia = jornadas.some((j) => j.fecha === fecha)
+    const jornada = await asegurarJornada(fecha)
+    showToast(
+      jornada && !existia
+        ? '📅 Fecha guardada · jornada creada.'
+        : '📅 Fecha del evento guardada.'
+    )
     return true
   }
 

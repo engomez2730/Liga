@@ -43,7 +43,7 @@ export default function AsistenciaPanel() {
         <div className="card">
           <div className="card-title">Registrar Asistencia</div>
           <p className="section-desc">
-            Al anotar una llegada en Turnos la asistencia se registra sola. Úsalo para agregar una manualmente.
+            Los jugadores anotados en Turnos quedan como asistentes de la jornada automáticamente. Úsalo para agregar una manualmente.
           </p>
           <div className="form-row">
             <select value={jugadorId} onChange={(e) => setJugadorId(e.target.value)}>

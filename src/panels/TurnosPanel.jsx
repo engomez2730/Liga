@@ -19,6 +19,11 @@ export default function TurnosPanel() {
     if (ok) setJugadorId('')
   }
 
+  const handleAnotarDeuda = async () => {
+    const ok = await anotarLlegada(jugadorId, { conDeuda: true })
+    if (ok) setJugadorId('')
+  }
+
   const handleGuardarFecha = async () => {
     const ok = await guardarFechaEvento(fechaEventoEdit)
     if (ok) setEditandoFecha(false)
@@ -77,11 +82,14 @@ export default function TurnosPanel() {
         <div className="form-row">
           <select value={jugadorId} onChange={(e) => setJugadorId(e.target.value)}>
             <option value="">— Seleccionar jugador —</option>
-            {integrantes.map((j) => (
+            {[...integrantes]
+              .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }))
+              .map((j) => (
               <option key={j.id} value={j.id}>{j.nombre}</option>
             ))}
           </select>
           <button className="btn btn-green" onClick={handleAnotar}>⚡ Anotar Llegada</button>
+          <button className="btn btn-red" onClick={handleAnotarDeuda}>💸 Anotar con deuda</button>
           {isAdmin && (
             <button className="btn btn-red" onClick={resetTurnos}>🔄 Reset</button>
           )}

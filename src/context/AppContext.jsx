@@ -140,7 +140,7 @@ export function AppProvider({ children }) {
   }
 
   /* ── TURNOS ─────────────────────────────────────────────── */
-  const anotarLlegada = async (jugadorId) => {
+  const anotarLlegada = async (jugadorId, { conDeuda = false } = {}) => {
     if (!jugadorId) { showToast('Selecciona un jugador.', 'warn'); return false }
     if (turnos.some((t) => t.jugador_id === jugadorId)) {
       showToast(`⚠️ ${nombreJugador(jugadorId)} ya está en lista.`, 'warn'); return false
@@ -152,6 +152,12 @@ export function AppProvider({ children }) {
       .select().single()
     if (error) { showToast('Error al anotar llegada.', 'err'); return false }
     setTurnos((prev) => [...prev, data])
+
+    // Con deuda: no se registra el pago, la deuda se calcula en el panel Deudas
+    if (conDeuda) {
+      showToast(`✅ ${nombreJugador(jugadorId)} → posición #${posicion} · queda con deuda`, 'warn')
+      return true
+    }
 
     // Registrar pago automático del día
     const fechaHoy = hoy()
